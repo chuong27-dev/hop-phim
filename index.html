@@ -2,6 +2,10 @@
 <html lang="vi"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>Hộp Phim</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="theme-color" content="#14664f">
+<meta name="apple-mobile-web-app-title" content="Hộp Phim">
 <meta name="claude:search" content="Sổ lưu cuộn film cho điện thoại: thêm ảnh đã scan, ghi loại film, máy ảnh, ngày chụp rồi tìm lại. Ảnh lưu trong trình duyệt của người dùng.">
 <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700&family=Be+Vietnam+Pro:wght@400;600&display=swap" rel="stylesheet">
 <style>
@@ -24,25 +28,31 @@ label{display:block;margin-bottom:12px;font-weight:600}label>*{margin-top:4px;fo
 .strip:after{top:auto;bottom:4px}
 .strip img{height:80px;width:110px;object-fit:cover;flex:none}
 .info{padding:10px 12px}.info b{display:block}.info span{color:var(--mute);font-weight:400;font-size:.9rem}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:12px 0}
-.grid button{padding:0;border:0;border-radius:2px;position:relative;aspect-ratio:1;overflow:hidden}.grid img{width:100%;height:100%;object-fit:cover}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:3px;margin:12px -16px;background:#fff;padding:3px 0}
+.grid button{padding:0;border:0;border-radius:0;background:#fff;aspect-ratio:3/4;overflow:hidden;min-width:0;position:relative}.grid img{position:absolute;inset:0;width:100%;height:100%;object-fit:contain}
 #view{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
 #view img{max-width:100%;max-height:100%}
 #msg{color:var(--ink);font-weight:600}
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:8px}.head div{display:flex;gap:4px}.head button{padding:6px 10px;font-size:.85rem}
+#wall{position:fixed;inset:0;z-index:-1;background:center/cover no-repeat}
+.has-bg main>section{background:color-mix(in srgb,var(--bg) 82%,transparent);border-radius:12px;padding:12px}
 </style></head><body>
+<div id="wall"></div>
 <main>
 <section id="home">
-<h1>Hộp Phim</h1>
+<div class="head"><h1>Hộp Phim</h1><div><button id="bgb">Hình nền</button><button id="bgx" aria-label="Bỏ hình nền" hidden>✕</button></div></div>
+<input id="bgf" type="file" accept="image/*" hidden>
 <p>Ảnh chỉ lưu trên máy này. Hãy giữ ảnh gốc, vì xoá dữ liệu trình duyệt sẽ mất các cuộn.</p>
-<div class="row"><input id="q" type="search" placeholder="Tìm tên, film, máy ảnh, năm" aria-label="Tìm cuộn"><select id="ff" aria-label="Khổ film"><option value="">Mọi khổ</option><option>135</option><option>120</option></select></div>
-<div class="row"><button class="pri" id="add">Thêm cuộn film</button></div>
+<div class="row"><input id="q" type="search" placeholder="Tìm tên, film, máy ảnh, năm" aria-label="Tìm cuộn"><select id="ff" aria-label="Loại phim"><option value="">Loại phim</option></select></div>
+<div class="row"><button class="pri" id="add">Thêm cuộn film</button><button id="inst">Thêm vào màn hình chính</button></div>
 <div id="list"></div>
 </section>
 <section id="edit" hidden>
 <h2 id="eh"></h2>
 <form id="f">
 <label>Tên cuộn<input name="title" placeholder="Đà Lạt tháng 12"></label>
-<label>Loại film<input name="film" list="films" required></label>
+<label>Loại phim<select name="kind" required></select></label>
+<label id="ol">Tên phim khác<input name="other" placeholder="Ví dụ: Ilford HP5"></label>
 <label>Máy ảnh<input name="camera" list="cams"></label>
 <label>Khổ film<select name="format"><option>135</option><option>120</option></select></label>
 <label>Ngày chụp<input name="date" type="date"></label>
@@ -50,7 +60,7 @@ label{display:block;margin-bottom:12px;font-weight:600}label>*{margin-top:4px;fo
 <label>Ảnh scan<input id="files" type="file" accept="image/*" multiple></label>
 <div class="row"><button class="pri" id="save">Lưu cuộn</button><button type="button" id="cancel">Huỷ</button></div>
 </form>
-<datalist id="films"></datalist><datalist id="cams"></datalist>
+<datalist id="cams"></datalist>
 </section>
 <section id="one" hidden>
 <div class="row"><button id="back">Quay lại</button><button id="ed">Sửa</button><button id="del">Xoá cuộn</button></div>
@@ -63,7 +73,12 @@ label{display:block;margin-bottom:12px;font-weight:600}label>*{margin-top:4px;fo
 <script>
 const $=s=>document.querySelector(s),f=$('#f');
 let db,rolls=[],cur=null;
-const FILMS=['Kodak Gold 200','Kodak ColorPlus 200','Kodak UltraMax 400','Kodak Portra 400','Fujifilm 200','Fujifilm 400','Ilford HP5 Plus 400','Ilford FP4 Plus 125','Kodak Tri-X 400','CineStill 800T'];
+const FILMS=['Kodak ColorPlus 200','Kodak Gold 200','Kodak UltraMax 400','Fujifilm C200','Fujifilm C400','Yes!Star','Lucky'];
+const norm=t=>t.toLowerCase().replace(/fujifilm (?=\d)/,'fujifilm c');
+const kind=t=>FILMS.find(x=>norm(x)===norm(t))||'Khác';
+[...FILMS,'Khác'].forEach(v=>{$('#ff').add(new Option(v,v));f.elements.kind.add(new Option(v,v))});
+const other=()=>$('#ol').hidden=f.elements.kind.value!=='Khác';
+f.elements.kind.onchange=other;
 const CAMS=['Canon AE-1','Canon Prima','Nikon FM2','Nikon L35AF','Pentax K1000','Olympus mju II','Minolta X-700','Kodak Ektar H35','Yashica Electro 35','Mamiya RB67'];
 const wait=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
 const store=m=>db.transaction('rolls',m).objectStore('rolls');
@@ -76,7 +91,7 @@ const img=(src,alt)=>{const i=el('img');i.src=src;i.alt=alt;return i};
 function home(){
  show('home');
  const q=$('#q').value.trim().toLowerCase(),ff=$('#ff').value,list=$('#list');list.textContent='';
- const found=rolls.filter(r=>(!ff||r.format===ff)&&[r.title,r.film,r.camera,r.date,r.note].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+ const found=rolls.filter(r=>(!ff||kind(r.film)===ff)&&[r.title,r.film,r.camera,r.date,r.note].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
  found.forEach(r=>{const b=el('button','','roll'),s=el('div','','strip'),i=el('div','','info');
   r.photos.slice(0,5).forEach(p=>s.append(img(p,'')));
   i.append(el('b',r.title||r.film),el('span',meta(r)));b.append(s,i);b.onclick=()=>open1(r);list.append(b)});
@@ -89,18 +104,21 @@ function open1(r){
 }
 function form(r){
  cur=r;f.reset();show('edit');$('#eh').textContent=r?'Sửa cuộn film':'Thêm cuộn film';
- if(r)['title','film','camera','format','date','note'].forEach(k=>f.elements[k].value=r[k]);
- [['#films',FILMS,'film'],['#cams',CAMS,'camera']].forEach(([id,base,k])=>{const d=$(id);d.textContent='';new Set([...rolls.map(x=>x[k]).filter(Boolean),...base]).forEach(v=>{const o=el('option');o.value=v;d.append(o)})});
+ if(r)['title','camera','format','date','note'].forEach(k=>f.elements[k].value=r[k]);
+ if(r){const k=kind(r.film);f.elements.kind.value=k;f.elements.other.value=k==='Khác'&&r.film!=='Khác'?r.film:''}
+ other();
+ [['#cams',CAMS,'camera']].forEach(([id,base,k])=>{const d=$(id);d.textContent='';new Set([...rolls.map(x=>x[k]).filter(Boolean),...base]).forEach(v=>{const o=el('option');o.value=v;d.append(o)})});
 }
-async function shrink(file){
+async function shrink(file,max=1600){
  const url=URL.createObjectURL(file),i=new Image();
- try{i.src=url;await i.decode();const k=Math.min(1,1600/Math.max(i.width,i.height)),c=el('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.82)}
+ try{i.src=url;await i.decode();const k=Math.min(1,max/Math.max(i.width,i.height)),c=el('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.82)}
  finally{URL.revokeObjectURL(url)}
 }
 f.onsubmit=async e=>{
  e.preventDefault();$('#save').disabled=true;say('Đang lưu…');
  const r={id:cur?cur.id:Date.now(),photos:cur?[...cur.photos]:[]};
- ['title','film','camera','format','date','note'].forEach(k=>r[k]=f.elements[k].value.trim());
+ ['title','camera','format','date','note'].forEach(k=>r[k]=f.elements[k].value.trim());
+ const k=f.elements.kind.value;r.film=k==='Khác'?f.elements.other.value.trim()||k:k;
  let bad=0;
  for(const file of $('#files').files){try{r.photos.push(await shrink(file))}catch{bad++}}
  try{if(db)await write(s=>s.put(r));rolls=rolls.filter(x=>x.id!==r.id).concat(r);open1(r);
@@ -116,6 +134,21 @@ $('#add').onclick=()=>form(null);$('#ed').onclick=()=>form(cur);
 $('#cancel').onclick=()=>cur?open1(cur):home();$('#back').onclick=home;
 $('#q').oninput=$('#ff').onchange=home;
 $('#view').onclick=()=>$('#view').hidden=true;
+function wall(src){$('#wall').style.backgroundImage=src?'url('+src+')':'';document.body.classList.toggle('has-bg',!!src);$('#bgx').hidden=!src}
+try{wall(localStorage.getItem('hopphim-bg'))}catch{}
+$('#bgb').onclick=()=>$('#bgf').click();
+$('#bgf').onchange=async e=>{const file=e.target.files[0];if(!file)return;
+ try{const src=await shrink(file,1280);wall(src);say('');try{localStorage.setItem('hopphim-bg',src)}catch{say('Không lưu được hình nền, tải lại trang sẽ mất.')}}
+ catch{say('Không đọc được ảnh này. Hãy thử ảnh JPG.')}
+ e.target.value=''};
+$('#bgx').onclick=()=>{wall('');try{localStorage.removeItem('hopphim-bg')}catch{}};
+let ask=null;
+$('#inst').hidden=matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+addEventListener('beforeinstallprompt',e=>{e.preventDefault();ask=e});
+addEventListener('appinstalled',()=>$('#inst').hidden=true);
+$('#inst').onclick=async()=>{if(ask){ask.prompt();await ask.userChoice;ask=null;return}
+ say(/iphone|ipad/i.test(navigator.userAgent)?'Trên iPhone: bấm nút Chia sẻ của Safari, rồi chọn “Thêm vào MH chính”.':'Mở menu ⋮ của trình duyệt, rồi chọn “Thêm vào màn hình chính”.')};
+if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
 (async()=>{
  try{const req=indexedDB.open('hopphim',1);req.onupgradeneeded=()=>req.result.createObjectStore('rolls',{keyPath:'id'});db=await wait(req);rolls=await wait(store('readonly').getAll());home()}
  catch{db=null;home();say('Trình duyệt không cho lưu dữ liệu. Hãy mở bằng Safari hoặc Chrome, không dùng chế độ ẩn danh.')}
