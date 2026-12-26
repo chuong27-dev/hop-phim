@@ -1,0 +1,123 @@
+<!doctype html>
+<html lang="vi"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Hộp Phim</title>
+<meta name="claude:search" content="Sổ lưu cuộn film cho điện thoại: thêm ảnh đã scan, ghi loại film, máy ảnh, ngày chụp rồi tìm lại. Ảnh lưu trong trình duyệt của người dùng.">
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@700&family=Be+Vietnam+Pro:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{--bg:#e9eeeb;--card:#fff;--ink:#17231f;--mute:#53635d;--line:#c3cec8;--acc:#14664f;--on:#fff;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px);color-scheme:light}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]){--bg:#111a17;--card:#1b2723;--ink:#e6efeb;--mute:#9fb1aa;--line:#35463f;--acc:#6fd0ac;--on:#0d221b;color-scheme:dark}}
+:root[data-theme=dark]{--bg:#111a17;--card:#1b2723;--ink:#e6efeb;--mute:#9fb1aa;--line:#35463f;--acc:#6fd0ac;--on:#0d221b;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Be Vietnam Pro',system-ui,sans-serif}
+main{max-width:640px;margin:auto;padding:16px}
+h1,h2{font-family:'Bricolage Grotesque',system-ui,sans-serif;margin:0 0 12px;line-height:1.2}h1{font-size:2.2rem}
+p{color:var(--mute);margin:4px 0 12px}
+input,select,textarea,button{font:inherit;color:var(--ink);background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;width:100%}
+button{width:auto;cursor:pointer;font-weight:600}
+.pri{background:var(--acc);color:var(--on);border-color:var(--acc)}
+label{display:block;margin-bottom:12px;font-weight:600}label>*{margin-top:4px;font-weight:400}
+.row{display:flex;gap:8px;margin-bottom:12px;flex-wrap:wrap}.row>input{flex:1;min-width:150px}.row>select{width:auto}
+.roll{display:block;width:100%;text-align:left;padding:0;margin-bottom:16px;overflow:hidden}
+.strip{display:flex;gap:4px;background:#0c0f0e;padding:14px 8px;position:relative;height:108px;overflow:hidden}
+.strip:before,.strip:after{content:"";position:absolute;left:0;right:0;height:6px;top:4px;background:repeating-linear-gradient(90deg,transparent 0 6px,#e9eeeb 6px 13px,transparent 13px 18px)}
+.strip:after{top:auto;bottom:4px}
+.strip img{height:80px;width:110px;object-fit:cover;flex:none}
+.info{padding:10px 12px}.info b{display:block}.info span{color:var(--mute);font-weight:400;font-size:.9rem}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;margin:12px 0}
+.grid button{padding:0;border:0;border-radius:2px;position:relative;aspect-ratio:1;overflow:hidden}.grid img{width:100%;height:100%;object-fit:cover}
+#view{position:fixed;inset:0;background:#000;display:flex;align-items:center;justify-content:center;padding:env(safe-area-inset-top,0px) 0 env(safe-area-inset-bottom,0px)}
+#view img{max-width:100%;max-height:100%}
+#msg{color:var(--ink);font-weight:600}
+</style></head><body>
+<main>
+<section id="home">
+<h1>Hộp Phim</h1>
+<p>Ảnh chỉ lưu trên máy này. Hãy giữ ảnh gốc, vì xoá dữ liệu trình duyệt sẽ mất các cuộn.</p>
+<div class="row"><input id="q" type="search" placeholder="Tìm tên, film, máy ảnh, năm" aria-label="Tìm cuộn"><select id="ff" aria-label="Khổ film"><option value="">Mọi khổ</option><option>135</option><option>120</option></select></div>
+<div class="row"><button class="pri" id="add">Thêm cuộn film</button></div>
+<div id="list"></div>
+</section>
+<section id="edit" hidden>
+<h2 id="eh"></h2>
+<form id="f">
+<label>Tên cuộn<input name="title" placeholder="Đà Lạt tháng 12"></label>
+<label>Loại film<input name="film" list="films" required></label>
+<label>Máy ảnh<input name="camera" list="cams"></label>
+<label>Khổ film<select name="format"><option>135</option><option>120</option></select></label>
+<label>Ngày chụp<input name="date" type="date"></label>
+<label>Ghi chú<textarea name="note" rows="3"></textarea></label>
+<label>Ảnh scan<input id="files" type="file" accept="image/*" multiple></label>
+<div class="row"><button class="pri" id="save">Lưu cuộn</button><button type="button" id="cancel">Huỷ</button></div>
+</form>
+<datalist id="films"></datalist><datalist id="cams"></datalist>
+</section>
+<section id="one" hidden>
+<div class="row"><button id="back">Quay lại</button><button id="ed">Sửa</button><button id="del">Xoá cuộn</button></div>
+<h2 id="ot"></h2><p id="om"></p><p id="on"></p>
+<p>Chạm vào ảnh để xem lớn.</p><div class="grid" id="ph"></div>
+</section>
+<p id="msg" role="status"></p>
+</main>
+<div id="view" hidden><img alt="Ảnh phóng to"></div>
+<script>
+const $=s=>document.querySelector(s),f=$('#f');
+let db,rolls=[],cur=null;
+const FILMS=['Kodak Gold 200','Kodak ColorPlus 200','Kodak UltraMax 400','Kodak Portra 400','Fujifilm 200','Fujifilm 400','Ilford HP5 Plus 400','Ilford FP4 Plus 125','Kodak Tri-X 400','CineStill 800T'];
+const CAMS=['Canon AE-1','Canon Prima','Nikon FM2','Nikon L35AF','Pentax K1000','Olympus mju II','Minolta X-700','Kodak Ektar H35','Yashica Electro 35','Mamiya RB67'];
+const wait=r=>new Promise((ok,no)=>{r.onsuccess=()=>ok(r.result);r.onerror=()=>no(r.error)});
+const store=m=>db.transaction('rolls',m).objectStore('rolls');
+function write(fn){return new Promise((ok,no)=>{const t=db.transaction('rolls','readwrite');fn(t.objectStore('rolls'));t.oncomplete=ok;t.onabort=t.onerror=()=>no(t.error)})}
+const say=t=>$('#msg').textContent=t;
+function show(id){['home','edit','one'].forEach(s=>$('#'+s).hidden=s!==id);say('');scrollTo(0,0)}
+function el(tag,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;return e}
+const meta=r=>[r.film,r.camera,'khổ '+r.format,r.date&&r.date.split('-').reverse().join('/'),r.photos.length+' ảnh'].filter(Boolean).join(', ');
+const img=(src,alt)=>{const i=el('img');i.src=src;i.alt=alt;return i};
+function home(){
+ show('home');
+ const q=$('#q').value.trim().toLowerCase(),ff=$('#ff').value,list=$('#list');list.textContent='';
+ const found=rolls.filter(r=>(!ff||r.format===ff)&&[r.title,r.film,r.camera,r.date,r.note].join(' ').toLowerCase().includes(q)).sort((a,b)=>(b.date||'').localeCompare(a.date||''));
+ found.forEach(r=>{const b=el('button','','roll'),s=el('div','','strip'),i=el('div','','info');
+  r.photos.slice(0,5).forEach(p=>s.append(img(p,'')));
+  i.append(el('b',r.title||r.film),el('span',meta(r)));b.append(s,i);b.onclick=()=>open1(r);list.append(b)});
+ if(!found.length)list.append(el('p',rolls.length?'Không có cuộn nào khớp. Thử từ khoá khác.':'Chưa có cuộn nào. Bấm “Thêm cuộn film” để bắt đầu.'));
+}
+function open1(r){
+ cur=r;show('one');$('#ot').textContent=r.title||r.film;$('#om').textContent=meta(r);$('#on').textContent=r.note;$('#del').textContent='Xoá cuộn';
+ const g=$('#ph');g.textContent='';
+ r.photos.forEach((p,n)=>{const b=el('button');b.append(img(p,'Ảnh '+(n+1)));b.onclick=()=>{$('#view img').src=p;$('#view').hidden=false};g.append(b)});
+}
+function form(r){
+ cur=r;f.reset();show('edit');$('#eh').textContent=r?'Sửa cuộn film':'Thêm cuộn film';
+ if(r)['title','film','camera','format','date','note'].forEach(k=>f.elements[k].value=r[k]);
+ [['#films',FILMS,'film'],['#cams',CAMS,'camera']].forEach(([id,base,k])=>{const d=$(id);d.textContent='';new Set([...rolls.map(x=>x[k]).filter(Boolean),...base]).forEach(v=>{const o=el('option');o.value=v;d.append(o)})});
+}
+async function shrink(file){
+ const url=URL.createObjectURL(file),i=new Image();
+ try{i.src=url;await i.decode();const k=Math.min(1,1600/Math.max(i.width,i.height)),c=el('canvas');c.width=i.width*k;c.height=i.height*k;c.getContext('2d').drawImage(i,0,0,c.width,c.height);return c.toDataURL('image/jpeg',.82)}
+ finally{URL.revokeObjectURL(url)}
+}
+f.onsubmit=async e=>{
+ e.preventDefault();$('#save').disabled=true;say('Đang lưu…');
+ const r={id:cur?cur.id:Date.now(),photos:cur?[...cur.photos]:[]};
+ ['title','film','camera','format','date','note'].forEach(k=>r[k]=f.elements[k].value.trim());
+ let bad=0;
+ for(const file of $('#files').files){try{r.photos.push(await shrink(file))}catch{bad++}}
+ try{if(db)await write(s=>s.put(r));rolls=rolls.filter(x=>x.id!==r.id).concat(r);open1(r);
+  say(!db?'Trình duyệt không cho lưu: cuộn này sẽ mất khi đóng trang.':bad?bad+' ảnh không đọc được. Hãy đổi sang JPG rồi thêm lại.':'Đã lưu cuộn.')}
+ catch{say('Không lưu được, có thể máy hết chỗ. Thử thêm ít ảnh hơn.')}
+ $('#save').disabled=false;
+};
+$('#del').onclick=async()=>{
+ const b=$('#del');if(b.textContent==='Xoá cuộn'){b.textContent='Bấm lần nữa để xoá';return}
+ try{if(db)await write(s=>s.delete(cur.id));rolls=rolls.filter(x=>x.id!==cur.id);home()}catch{say('Không xoá được. Hãy tải lại trang rồi thử lại.')}
+};
+$('#add').onclick=()=>form(null);$('#ed').onclick=()=>form(cur);
+$('#cancel').onclick=()=>cur?open1(cur):home();$('#back').onclick=home;
+$('#q').oninput=$('#ff').onchange=home;
+$('#view').onclick=()=>$('#view').hidden=true;
+(async()=>{
+ try{const req=indexedDB.open('hopphim',1);req.onupgradeneeded=()=>req.result.createObjectStore('rolls',{keyPath:'id'});db=await wait(req);rolls=await wait(store('readonly').getAll());home()}
+ catch{db=null;home();say('Trình duyệt không cho lưu dữ liệu. Hãy mở bằng Safari hoặc Chrome, không dùng chế độ ẩn danh.')}
+})();
+</script></body></html>
